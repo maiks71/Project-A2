@@ -49,3 +49,48 @@ def build_interview_prompt(data):
 
     return messages
 
+# ==========================================
+# Function 3
+# ==========================================
+def ask_ai_interviewer(messages):
+    if not OPENROUTER_API_KEY:
+        return "Technical error: OPENROUTER_API_KEY not found. Please check your .env file."
+
+
+    url = "https://openrouter.ai/api/v1/chat/completions"
+
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://pythonanywhere.com",
+        "X-Title": "AI Mock Interviewer"
+    }
+
+    payload = {
+        "model": "gpt-4o-mini",
+        "messages": messages
+    }
+
+    try:
+        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        response.raise_for_status()
+        return response.json()['choices'][0]['message']['content']
+    except requests.exceptions.RequestException as e:
+        return f"Sorry, an API connection error occurred: {str(e)}"
+    except Exception as e:
+        return f"Sorry, a technical error occurred: {str(e)}"
+
+# ==========================================
+# Function 4
+# ==========================================
+@app.route('/interview', methods=['POST'])
+def interview():
+    data = request.json
+    if not data:
+        return jsonify({"reply": "Invalid data sent."}), 400
+    messages = build_interview_prompt(data)
+    ai_reply = ask_ai_interviewer(messages)
+    return jsonify({"reply": ai_reply})
+
+if __name__ == '__main__':
+    app.run()
