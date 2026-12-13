@@ -102,3 +102,171 @@
     </style>
 </head>
 <body>
+<div class="container">
+    <h1>🎙️ AI Voice Interviewer Pro</h1>
+
+    <!-- सेटअप बॉक्स -->
+    <div class="card" id="setup-box">
+        <label>इंटरव्यू का विषय (Topic) लिखें:</label>
+        <input type="text" id="topic" placeholder="जैसे: Python, Data Structures, Web Dev">
+
+        <label>कठिनाई स्तर (Difficulty Level) चुनें:</label>
+        <select id="difficulty">
+            <option value="Easy">🟢 Easy (शुरुआती / बेसिक्स)</option>
+            <option value="Medium" selected>🟡 Medium (इंटरमीडिएट / लॉजिक)</option>
+            <option value="Hard">🔴 Hard (एडवांस / कठिन)</option>
+        </select>
+
+        <button class="btn-start" onclick="startInterview()">🚀 इंटरव्यू शुरू करें</button>
+    </div>
+
+    <!-- इंटरव्यू बॉक्स -->
+    <div class="card" id="interview-box" style="display: none;">
+        <div class="status-bar">
+            <span class="badge" id="level-badge">Medium</span>
+            <span class="timer" id="timer-display">⏱️ 60s</span>
+        </div>
+
+        <div class="chat-box" id="chat-box"></div>
+        <button class="btn-mic" id="mic-btn" onclick="startListening()">🎤 बोलकर जवाब दें</button>
+        <button class="btn-end" onclick="endInterview()">🏁 इंटरव्यू खत्म करें (रिपोर्ट देखें)</button>
+    </div>
+</div>
+
+<script>
+    let chatHistory = [];
+    let currentTopic = "";
+    let currentDifficulty = "Medium";
+    let timerInterval = null;
+    let timeLeft = 60;
+    let recognition = null;
+
+    // 60-सेकंड टाइमर शुरू करने का फंक्शन
+    function startTimer() {
+        clearInterval(timerInterval);
+        timeLeft = 60;
+        const timerEl = document.getElementById('timer-display');
+        timerEl.classList.remove('warning');
+        timerEl.innerText = `⏱️ ${timeLeft}s`;
+
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            timerEl.innerText = `⏱️ ${timeLeft}s`;
+
+            if (timeLeft <= 15) {
+                timerEl.classList.add('warning');
+            }
+
+            if (timeLeft <= 0) {
+                clearInterval(timerInterval);
+                if (recognition) recognition.stop();
+                sendToAI("समय समाप्त हो गया, मुझे इस सवाल का जवाब नहीं पता। अगला सवाल पूछें।");
+            }
+        }, 1000);
+    }
+
+    function stopTimer() {
+        clearInterval(timerInterval);
+    }
+
+    function speakText(text, shouldStartTimer = true) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'hi-IN';
+        utterance.rate = 1.0;
+
+        // जब AI बोलना खत्म करे, तब टाइमर चालू करें
+        utterance.onend = () => {
+            if (shouldStartTimer) startTimer();
+        };
+
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function addMessage(sender, text) {
+        const box = document.getElementById('chat-box');
+        const div = document.createElement('div');
+        div.className = `msg ${sender === 'ai' ? 'ai-msg' : 'user-msg'}`;
+        div.innerText = (sender === 'ai' ? '🤖 AI: ' : '🧑 आप: ') + text;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    async function startInterview() {
+        currentTopic = document.getElementById('topic').value.trim();
+        currentDifficulty = document.getElementById('difficulty').value;
+
+        if (!currentTopic) return alert("कृपया कोई विषय लिखें!");
+
+        document.getElementById('level-badge').innerText = `${currentTopic} (${currentDifficulty})`;
+        document.getElementById('setup-box').style.display = 'none';
+        document.getElementById('interview-box').style.display = 'block';
+
+        await sendToAI("");
+    }
+
+    async function sendToAI(userAnswer, isEnd = false) {
+        stopTimer();
+        if (userAnswer && !isEnd) {
+            addMessage('user', userAnswer);
+        }
+
+        const response = await fetch('/interview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                topic: currentTopic,
+                difficulty: currentDifficulty,
+                history: chatHistory,
+                answer: userAnswer
+            })
+        });
+
+        const data = await response.json();
+        const aiReply = data.reply;
+
+        if (userAnswer) chatHistory.push({ role: "user", content: userAnswer });
+        chatHistory.push({ role: "assistant", content: aiReply });
+
+        addMessage('ai', aiReply);
+        speakText(aiReply, !isEnd);
+    }
+
+    function startListening() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            return alert("कृपया Google Chrome ब्राउज़र का उपयोग करें।");
+        }
+
+        recognition = new SpeechRecognition();
+        recognition.lang = 'en-IN';
+        const micBtn = document.getElementById('mic-btn');
+
+        recognition.onstart = () => {
+            micBtn.classList.add('listening');
+            micBtn.innerText = "🔴 सुन रहा हूँ... बोलिए";
+        };
+
+        recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript;
+            sendToAI(transcript);
+        };
+
+        recognition.onend = () => {
+            micBtn.classList.remove('listening');
+            micBtn.innerText = "🎤 बोलकर जवाब दें";
+        };
+
+        recognition.start();
+    }
+
+    function endInterview() {
+        stopTimer();
+        document.getElementById('timer-display').innerText = "🏁 समाप्त";
+        document.getElementById('mic-btn').disabled = true;
+        sendToAI("END INTERVIEW", true);
+    }
+</script>
+
+</body>
+    </html>
